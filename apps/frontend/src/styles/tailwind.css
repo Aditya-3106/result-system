@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #EEF2F8;
+  --color-brand-100: #DCE6F1;
+  --color-brand-300: #8EAFD2;
+  --color-brand-500: #355D8A;
+  --color-brand-600: #28486E;
+  --color-brand-700: #1D3655;
+  --color-brand-900: #0C1729;
+
+  --color-gold-100: #FBEBC8;
+  --color-gold-400: #F0B84B;
+  --color-gold-500: #E0A437;
+  --color-gold-600: #C28A22;
+
+  --color-success-100: #DCF3E6;
+  --color-success-500: #1F7A4D;
+  --color-success-600: #185F3C;
+
+  --color-danger-100: #FBE4E1;
+  --color-danger-500: #B23A3A;
+  --color-danger-600: #8F2D2D;
+
+  --color-info-100: #E1ECF7;
+  --color-info-500: #2F6FA8;
+  --color-info-600: #245A87;
+
+  --color-warning-100: #FCEFD8;
+  --color-warning-500: #C97A2B;
+  --color-warning-600: #A6611E;
+
+  --color-canvas: #F4F6F9;
+  --color-surface: #FFFFFF;
+  --color-border: #E2E6ED;
+
+  --color-ink-900: #111521;
+  --color-ink-600: #4D5566;
+  --color-ink-400: #9AA3B2;
+
+  --font-display: "Fraunces", serif;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink-900);
+    font-family: var(--font-sans);
+  }
+}

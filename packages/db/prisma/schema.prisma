@@ -1,0 +1,375 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────
+
+enum UserRole {
+  SCHOOL_ADMIN
+  TEACHER
+}
+
+enum StudentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ExamStatus {
+  DRAFT
+  READY
+  LOCKED
+}
+
+enum UploadStatus {
+  UPLOADED
+  VALIDATING
+  VALIDATED
+  FAILED
+  PROCESSED
+}
+
+enum ErrorSeverity {
+  ERROR
+  WARNING
+}
+
+enum ResultStatus {
+  PASS
+  FAIL
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+// ─── Models ─────────────────────────────────────────────
+
+model School {
+  id        String   @id @default(cuid())
+  name      String
+  code      String   @unique
+  address   String?
+  logoUrl   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users           User[]
+  students        Student[]
+  subjects        Subject[]
+  exams           Exam[]
+  gradeRules      GradeRule[]
+  resultTemplates ResultTemplate[]
+  auditLogs       AuditLog[]
+  uploadJobs      UploadJob[]
+  results         Result[]
+  examSubjects    ExamSubject[]
+  examRosters     ExamRoster[]
+  generatedPdfs   GeneratedPdf[]
+  resultGenJobs   ResultGenerationJob[]
+
+  @@map("schools")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  schoolId     String
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  school        School                @relation(fields: [schoolId], references: [id])
+  exams         Exam[]                @relation("ExamCreator")
+  uploadJobs    UploadJob[]
+  resultGenJobs ResultGenerationJob[]
+
+  @@index([schoolId])
+  @@map("users")
+}
+
+model Student {
+  id         String        @id @default(cuid())
+  schoolId   String
+  rollNumber String
+  fullName   String
+  status     StudentStatus @default(ACTIVE)
+  deletedAt  DateTime?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  school      School       @relation(fields: [schoolId], references: [id])
+  examRosters ExamRoster[]
+  results     Result[]
+
+  @@unique([schoolId, rollNumber])
+  @@index([schoolId])
+  @@map("students")
+}
+
+model Subject {
+  id           String   @id @default(cuid())
+  schoolId     String
+  name         String
+  code         String?
+  maxMarks     Float
+  passMarks    Float
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  school         School          @relation(fields: [schoolId], references: [id])
+  examSubjects   ExamSubject[]
+  resultSubjects ResultSubject[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("subjects")
+}
+
+model Exam {
+  id              String     @id @default(cuid())
+  schoolId        String
+  examName        String
+  className       String
+  divisionName    String?
+  academicYear    String?
+  status          ExamStatus @default(DRAFT)
+  createdByUserId String
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  school        School                @relation(fields: [schoolId], references: [id])
+  createdBy     User                  @relation("ExamCreator", fields: [createdByUserId], references: [id])
+  examSubjects  ExamSubject[]
+  examRosters   ExamRoster[]
+  uploadJobs    UploadJob[]
+  results       Result[]
+  resultGenJobs ResultGenerationJob[]
+
+  @@index([schoolId])
+  @@map("exams")
+}
+
+model ExamSubject {
+  id           String   @id @default(cuid())
+  schoolId     String
+  examId       String
+  subjectId    String
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  exam    Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id])
+
+  @@unique([examId, subjectId])
+  @@index([schoolId])
+  @@map("exam_subjects")
+}
+
+model ExamRoster {
+  id                  String   @id @default(cuid())
+  schoolId            String
+  examId              String
+  studentId           String
+  rollNumberSnapshot  String
+  studentNameSnapshot String
+  createdAt           DateTime @default(now())
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  exam    Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id])
+
+  @@unique([examId, studentId])
+  @@index([schoolId])
+  @@map("exam_rosters")
+}
+
+model UploadJob {
+  id               String       @id @default(cuid())
+  schoolId         String
+  examId           String
+  uploadedByUserId String
+  originalFileName String
+  storedFilePath   String
+  status           UploadStatus @default(UPLOADED)
+  totalRows        Int          @default(0)
+  validRows        Int          @default(0)
+  invalidRows      Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  school     School          @relation(fields: [schoolId], references: [id])
+  exam       Exam            @relation(fields: [examId], references: [id])
+  uploadedBy User            @relation(fields: [uploadedByUserId], references: [id])
+  rowErrors  UploadRowError[]
+  results    Result[]
+
+  @@index([schoolId])
+  @@map("upload_jobs")
+}
+
+model UploadRowError {
+  id          String        @id @default(cuid())
+  uploadJobId String
+  rowNumber   Int
+  columnName  String?
+  message     String
+  severity    ErrorSeverity
+  createdAt   DateTime      @default(now())
+
+  uploadJob UploadJob @relation(fields: [uploadJobId], references: [id], onDelete: Cascade)
+
+  @@index([uploadJobId])
+  @@map("upload_row_errors")
+}
+
+model GradeRule {
+  id        String   @id @default(cuid())
+  schoolId  String
+  gradeName String
+  minMarks  Float
+  maxMarks  Float
+  remarks   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@index([schoolId])
+  @@map("grade_rules")
+}
+
+model Result {
+  id                 String       @id @default(cuid())
+  schoolId           String
+  examId             String
+  studentId          String
+  uploadJobId        String?
+  totalMarks         Float
+  maxTotalMarks      Float
+  percentage         Float
+  grade              String
+  resultStatus       ResultStatus
+  resultSnapshotJson Json
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  school         School          @relation(fields: [schoolId], references: [id])
+  exam           Exam            @relation(fields: [examId], references: [id])
+  student        Student         @relation(fields: [studentId], references: [id])
+  uploadJob      UploadJob?      @relation(fields: [uploadJobId], references: [id])
+  resultSubjects ResultSubject[]
+  generatedPdfs  GeneratedPdf[]
+
+  @@unique([examId, studentId])
+  @@index([schoolId])
+  @@map("results")
+}
+
+model ResultSubject {
+  id            String   @id @default(cuid())
+  resultId      String
+  subjectId     String
+  subjectName   String
+  maxMarks      Float
+  passMarks     Float
+  obtainedMarks Float
+  isPassed      Boolean
+  createdAt     DateTime @default(now())
+
+  result  Result  @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id])
+
+  @@unique([resultId, subjectId])
+  @@map("result_subjects")
+}
+
+model ResultTemplate {
+  id              String   @id @default(cuid())
+  schoolId        String
+  templateName    String
+  templateVersion Int      @default(1)
+  htmlContent     String
+  cssContent      String?
+  configJson      Json?
+  isDefault       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  school        School         @relation(fields: [schoolId], references: [id])
+  generatedPdfs GeneratedPdf[]
+
+  @@unique([schoolId, templateName, templateVersion])
+  @@index([schoolId])
+  @@map("result_templates")
+}
+
+model GeneratedPdf {
+  id         String   @id @default(cuid())
+  schoolId   String
+  resultId   String
+  templateId String
+  filePath   String
+  fileName   String
+  createdAt  DateTime @default(now())
+
+  school   School         @relation(fields: [schoolId], references: [id])
+  result   Result         @relation(fields: [resultId], references: [id])
+  template ResultTemplate @relation(fields: [templateId], references: [id])
+
+  @@index([schoolId])
+  @@index([resultId])
+  @@map("generated_pdfs")
+}
+
+model ResultGenerationJob {
+  id              String    @id @default(cuid())
+  schoolId        String
+  examId          String
+  status          JobStatus @default(PENDING)
+  jobType         String    @default("RESULT_GENERATION")
+  createdByUserId String
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  metadataJson    Json?
+  errorMessage    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  school    School @relation(fields: [schoolId], references: [id])
+  exam      Exam   @relation(fields: [examId], references: [id])
+  createdBy User   @relation(fields: [createdByUserId], references: [id])
+
+  @@index([schoolId])
+  @@index([status])
+  @@map("result_generation_jobs")
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  schoolId     String
+  userId       String?
+  action       String
+  entityType   String
+  entityId     String?
+  metadataJson Json?
+  createdAt    DateTime @default(now())
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@index([schoolId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
